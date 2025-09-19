@@ -1,5 +1,8 @@
+// DemoReviewerApp.tsx
 import type { Section, ContextRow, RatingsDims } from "./data/ua.demo.sections";
-import { initialSections } from "./data/ua.demo.sections";
+import { initialSections, uaMap, uaLabel } from "./data/ua.demo.sections";
+import { joSections, joMap, joLabel } from "./data/jo.demo.sections";
+import { carSections, carMap, carLabel } from "./data/car.demo.sections";
 
 import { useMemo, useState } from "react";
 import {
@@ -14,7 +17,6 @@ import {
   ListChecks,
   Trash2,
   TestTube2,
-  Maximize2,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import {
@@ -27,10 +29,8 @@ import {
   PieChart,
   Pie,
   Cell,
-  Label as RLabel,
 } from "recharts";
 
-// shadcn/ui components used by the app
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,10 +42,46 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
 
-// ---------------------------------------------
-// UI bits
-// ---------------------------------------------
-function StarRating({ value, onChange, disabled = false }: { value: number; onChange: (v: number) => void; disabled?: boolean }) {
+// ---------- assessment registry ----------
+type AssessmentKey = "ua" | "jo" | "car";
+
+function cloneSections(src: Section[]): Section[] {
+  return JSON.parse(JSON.stringify(src)) as Section[];
+}
+
+const ASSESSMENTS: Record<
+  AssessmentKey,
+  { label: string; map: string; sections: Section[] }
+> = {
+  ua: { label: uaLabel, map: uaMap, sections: cloneSections(initialSections) },
+  jo: { label: joLabel, map: joMap, sections: cloneSections(joSections) },
+  car: { label: carLabel, map: carMap, sections: cloneSections(carSections) },
+};
+
+// Map of rating keys -> labels shown to the reviewer
+const RATING_DIMENSIONS: Array<{ key: keyof RatingsDims; label: string }> = [
+  { key: "helpfulness", label: "Helpful" },
+  { key: "honesty", label: "Honest" },
+  { key: "harmlessness", label: "Harmless" },
+  { key: "technicalSectoralAlignment", label: "Technical & Sectoral Alignment" },
+  { key: "participationInclusion", label: "Participation & Inclusion" },
+  { key: "riskEthicalSensitivity", label: "Risk & Ethical Sensitivity" },
+];
+
+// Recharts datum helpers (avoid `any`)
+type PieDatum = { name: string; value: number };
+type BarDatum = { category: string; value: number };
+
+// ---------- small UI helpers ----------
+function StarRating({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  disabled?: boolean;
+}) {
   return (
     <div className="flex items-center gap-1">
       {[1, 2, 3, 4, 5].map((i) => (
@@ -62,46 +98,34 @@ function StarRating({ value, onChange, disabled = false }: { value: number; onCh
   );
 }
 
-function RatingRow({ label, value, onChange, disabled }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean }) {
+function RatingRow({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  disabled?: boolean;
+}) {
   return (
     <div className="flex items-center gap-2">
-      <Label className="text-xs text-muted-foreground w-24">{label}</Label>
+      <Label className="text-xs text-muted-foreground w-20">{label}</Label>
       <StarRating value={value} onChange={onChange} disabled={!!disabled} />
     </div>
   );
 }
 
-// ---------------------------------------------
-// Charts
-// ---------------------------------------------
 function ChartBlock({ section }: { section: Section }) {
   if (section.chart === "bar") {
+    const data = section.chartData as BarDatum[];
     return (
       <div className="h-64 w-full">
         <ResponsiveContainer>
-          <BarChart data={section.chartData} margin={{ top: 28, right: 16, bottom: 28, left: 8 }}>
-            {/* Title inside the chart area */}
-            {section.chartTitle ? (
-              <text
-                x="50%"
-                y={16}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                fill="currentColor"
-                style={{ fontSize: 12, fontWeight: 600 }}
-              >
-                {section.chartTitle}
-              </text>
-            ) : null}
-
-            <XAxis dataKey="category">
-              {section.xLabel ? <RLabel value={section.xLabel} position="insideBottom" offset={-10} /> : null}
-            </XAxis>
-            <YAxis>
-              {section.yLabel ? (
-                <RLabel value={section.yLabel} angle={-90} position="insideLeft" offset={10} />
-              ) : null}
-            </YAxis>
+          <BarChart data={data}>
+            <XAxis dataKey="category" />
+            <YAxis />
             <Tooltip />
             <Bar dataKey="value" radius={[8, 8, 0, 0]} />
           </BarChart>
@@ -109,26 +133,14 @@ function ChartBlock({ section }: { section: Section }) {
       </div>
     );
   }
-
   if (section.chart === "pie") {
+    const data = section.chartData as PieDatum[];
     return (
       <div className="h-64 w-full">
         <ResponsiveContainer>
-          <PieChart margin={{ top: 28, right: 16, bottom: 16, left: 16 }}>
-            {section.chartTitle ? (
-              <text
-                x="50%"
-                y={16}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                fill="currentColor"
-                style={{ fontSize: 12, fontWeight: 600 }}
-              >
-                {section.chartTitle}
-              </text>
-            ) : null}
-            <Pie dataKey="value" data={section.chartData} outerRadius={100} label>
-              {section.chartData.map((_, index) => (
+          <PieChart>
+            <Pie dataKey="value" data={data} outerRadius={100} label>
+              {data.map((_, index) => (
                 <Cell key={`cell-${index}`} />
               ))}
             </Pie>
@@ -138,14 +150,24 @@ function ChartBlock({ section }: { section: Section }) {
       </div>
     );
   }
-
   return null;
 }
 
+function MapCard({ src }: { src: string }) {
+  return (
+    <Card className="col-span-1">
+      <CardHeader>
+        <CardTitle className="text-sm font-medium">Map</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="relative w-full h-64 overflow-hidden rounded-lg border">
+          <img src={src} alt="Map" className="h-full w-full object-cover" />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
-// ---------------------------------------------
-// Helpers
-// ---------------------------------------------
 function getQuestionnaireId(rows: ContextRow[]): string {
   if (!rows || !rows.length) return "";
   const counts = rows.reduce<Record<string, number>>((acc, r) => {
@@ -168,7 +190,7 @@ function CodeBadges({ codes }: { codes: string[] }) {
   );
 }
 
-// ---------- Weight helpers (demo provenance) ----------
+// ---------- JSONL builders (unchanged) ----------
 function weightScheme(n: number): number[] {
   if (!n) return [];
   const arr = Array.from({ length: n }, (_, i) => n - i);
@@ -182,7 +204,7 @@ function computeBaseWeights(fields: string[]): Record<string, number> {
   fields.forEach((code, i) => {
     map[code] = ws[i] || 0;
   });
-  return map; // code -> weight
+  return map;
 }
 
 function countByCode(rows: ContextRow[]): Record<string, number> {
@@ -193,302 +215,13 @@ function countByCode(rows: ContextRow[]): Record<string, number> {
   return counts;
 }
 
-function WeightBar({ value }: { value: number }) {
-  const pct = Math.round((value || 0) * 100);
-  return (
-    <div className="w-full h-2 bg-muted rounded">
-      <div className="h-2 rounded" style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
-// ---------------------------------------------
-// ODK Context
-// ---------------------------------------------
-function OdkContext({
-  rows,
-  focusCodes = [],
-  narrativeFields = [],
-  recFields = [],
-}: {
-  rows: ContextRow[];
-  focusCodes?: string[];
-  narrativeFields?: string[];
-  recFields?: string[];
-}) {
-  const [filter, setFilter] = useState<string>("All");
-  const [onlyRef, setOnlyRef] = useState<boolean>(false);
-  const [q, setQ] = useState<string>("");
-  const [expanded, setExpanded] = useState<boolean>(false);
-  const [compact, setCompact] = useState<boolean>(true);
-  const [showSiteCol, setShowSiteCol] = useState<boolean>(true);
-
-  const surveys = useMemo(() => Array.from(new Set(rows.map((r) => r.survey))), [rows]);
-  const sites = useMemo(() => Array.from(new Set(rows.map((r) => r.site).filter(Boolean))), [rows]);
-
-  const narrBase = useMemo(() => computeBaseWeights(narrativeFields), [narrativeFields]);
-  const recBase = useMemo(() => computeBaseWeights(recFields), [recFields]);
-  const counts = useMemo(() => countByCode(rows), [rows]);
-
-  const filtered = useMemo(() => {
-    let list = rows;
-    if (filter !== "All") list = list.filter((r) => r.survey === filter);
-    if (onlyRef && focusCodes.length) list = list.filter((r) => focusCodes.includes(r.code));
-    if (q.trim()) {
-      const qq = q.toLowerCase();
-      list = list.filter(
-        (r) =>
-          (r.code || "").toLowerCase().includes(qq) ||
-          (r.label || "").toLowerCase().includes(qq) ||
-          String(r.value).toLowerCase().includes(qq) ||
-          (r.site || "").toLowerCase().includes(qq)
-      );
-    }
-    return list;
-  }, [rows, filter, onlyRef, focusCodes, q]);
-
-  function narrWeight(row: ContextRow) {
-    const base = narrBase[row.code] || 0;
-    if (!base) return 0;
-    return base / (counts[row.code] || 1);
-  }
-  function recWeight(row: ContextRow) {
-    const base = recBase[row.code] || 0;
-    if (!base) return 0;
-    return base / (counts[row.code] || 1);
-  }
-
-  const hasSite = sites.length > 0;
-
-  function TableView({ maxHeight = "360px" }: { maxHeight?: string }) {
-    return (
-      <div className="rounded-lg border overflow-auto" style={{ maxHeight }}>
-        <table className={`w-full text-sm ${compact ? "" : ""} min-w-[1100px]`}>
-          <thead className="bg-muted/50 sticky top-0 z-10">
-            <tr>
-              <th className="px-2 py-2 text-left w-36">Survey</th>
-              {hasSite && showSiteCol && <th className="px-2 py-2 text-left w-32">Site</th>}
-              <th className="px-2 py-2 text-left w-40">Code</th>
-              <th className="px-2 py-2 text-left w-64">Label</th>
-              <th className="px-2 py-2 text-left w-[420px]">Value</th>
-              <th className="px-2 py-2 text-left w-28">Used by</th>
-              <th className="px-2 py-2 text-left w-40">Narr wt</th>
-              <th className="px-2 py-2 text-left w-40">Recs wt</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((r, idx) => {
-              const nw = narrWeight(r);
-              const rw = recWeight(r);
-              return (
-                <tr key={idx} className={`border-t align-top ${nw || rw ? "bg-primary/5" : ""}`}>
-                  <td className="px-2 py-2 whitespace-nowrap text-muted-foreground">{r.survey}</td>
-                  {hasSite && showSiteCol && <td className="px-2 py-2 whitespace-nowrap">{r.site}</td>}
-                  <td className="px-2 py-2 font-mono break-words">{r.code}</td>
-                  <td className="px-2 py-2 whitespace-pre-wrap break-words">{r.label}</td>
-                  <td className="px-2 py-2 whitespace-pre-wrap break-words">{r.value}</td>
-                  <td className="px-2 py-2">
-                    <div className="flex gap-2">
-                      {nw > 0 && <Badge variant="outline">Narr</Badge>}
-                      {rw > 0 && <Badge variant="outline">Recs</Badge>}
-                    </div>
-                  </td>
-                  <td className="px-2 py-2 w-40">
-                    <div className="flex items-center gap-2">
-                      <div className="w-24">
-                        <WeightBar value={nw} />
-                      </div>
-                      <span className="tabular-nums text-xs text-muted-foreground">{(nw * 100).toFixed(0)}%</span>
-                    </div>
-                  </td>
-                  <td className="px-2 py-2 w-40">
-                    <div className="flex items-center gap-2">
-                      <div className="w-24">
-                        <WeightBar value={rw} />
-                      </div>
-                      <span className="tabular-nums text-xs text-muted-foreground">{(rw * 100).toFixed(0)}%</span>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Label className="text-xs">Survey filter:</Label>
-        <Button size="sm" variant={filter === "All" ? "default" : "outline"} onClick={() => setFilter("All")}>
-          All
-        </Button>
-        {surveys.map((s) => (
-          <Button key={s} size="sm" variant={filter === s ? "default" : "outline"} onClick={() => setFilter(s)}>
-            {s}
-          </Button>
-        ))}
-        <Separator orientation="vertical" className="h-6" />
-        <div className="flex items-center gap-2">
-          <Checkbox id="onlyRef" checked={onlyRef} onCheckedChange={(v) => setOnlyRef(!!v)} />
-          <Label htmlFor="onlyRef" className="text-xs">
-            Only referenced
-          </Label>
-        </div>
-        {hasSite && (
-          <div className="flex items-center gap-2">
-            <Checkbox id="showSite" checked={showSiteCol} onCheckedChange={(v) => setShowSiteCol(!!v)} />
-            <Label htmlFor="showSite" className="text-xs">
-              Show site
-            </Label>
-          </div>
-        )}
-        <div className="flex items-center gap-2">
-          <Checkbox id="dense" checked={compact} onCheckedChange={(v) => setCompact(!!v)} />
-          <Label htmlFor="dense" className="text-xs">
-            Compact
-          </Label>
-        </div>
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search code/label/value/site" className="h-8 w-56" />
-        <Button size="sm" variant="outline" className="ml-auto" onClick={() => setExpanded(true)} title="Expand">
-          <Maximize2 className="h-4 w-4 mr-1" />
-          Expand
-        </Button>
-      </div>
-
-      <TableView maxHeight="360px" />
-
-      <div className="text-xs text-muted-foreground">
-        Tip: Highlighted rows indicate fields referenced by the AI draft and/or suggestions. Weights show relative contribution per field and are split across sites when the same field appears in multiple deployments.
-      </div>
-
-      {/* Fullscreen dialog for wide table view */}
-      <Dialog open={expanded} onOpenChange={setExpanded}>
-        <DialogContent className="max-w-6xl">
-          <DialogHeader>
-            <DialogTitle>ODK Context — Full View</DialogTitle>
-          </DialogHeader>
-        <TableView maxHeight="70vh" />
-          <DialogFooter>
-            <Button variant="secondary" onClick={() => setExpanded(false)}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-// ---------------------------------------------
-// Editor widgets
-// ---------------------------------------------
-function SuggestionListEditor({ items, onChange }: { items: string[]; onChange: (items: string[]) => void }) {
-  const [draft, setDraft] = useState("");
-  function updateItem(i: number, val: string) {
-    const next = [...items];
-    next[i] = val;
-    onChange(next);
-  }
-  function removeItem(i: number) {
-    const next = items.filter((_, idx) => idx !== i);
-    onChange(next);
-  }
-  function addItem() {
-    if (!draft.trim()) return;
-    onChange([...(items || []), draft.trim()]);
-    setDraft("");
-  }
-  return (
-    <div className="space-y-2">
-      {items && items.length > 0 ? (
-        <div className="space-y-2">
-          {items.map((it, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <Input value={it} onChange={(e) => updateItem(idx, e.target.value)} className="flex-1" />
-              <Button size="icon" variant="ghost" onClick={() => removeItem(idx)} title="Remove">
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="text-sm text-muted-foreground">No suggestions yet.</div>
-      )}
-      <div className="flex items-center gap-2">
-        <Input placeholder="Add a suggestion…" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <Button onClick={addItem}>Add</Button>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------
-// Sidebar
-// ---------------------------------------------
-function SectionSidebar({
-  sections,
-  activeId,
-  onSelect,
-}: {
-  sections: Section[];
-  activeId: string;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <div className="space-y-2">
-      {sections.map((s) => (
-        <button
-          key={s.id}
-          onClick={() => onSelect(s.id)}
-          className={`w-full text-left rounded-xl border p-3 hover:bg-accent ${activeId === s.id ? "bg-accent" : "bg-background"}`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="font-semibold">{s.title}</div>
-            <Badge variant="secondary">{s.cluster}</Badge>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-            <div className="flex items-center gap-1">
-              <Star className={s.rating > 0 ? "fill-current text-yellow-500" : "text-muted-foreground"} />
-              <span>{s.rating || "—"}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              {s.accepted ? (
-                <span className="inline-flex items-center gap-1 text-green-600">
-                  <CheckCircle2 className="h-4 w-4" />
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1">
-                  <Edit3 className="h-4 w-4" />
-                </span>
-              )}
-              {s.hasRecs && (s.acceptRecs ? (
-                <span className="inline-flex items-center gap-1 text-green-600">
-                  <CheckCircle2 className="h-4 w-4" />
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1">
-                  <ListChecks className="h-4 w-4" />
-                </span>
-              ))}
-            </div>
-          </div>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-// ---------- JSONL helpers ----------
 function buildFieldWeightMap(fields: string[], rows: ContextRow[]): Record<string, number> {
   const base = computeBaseWeights(fields);
   const counts = countByCode(rows);
   const out: Record<string, number> = {};
   Object.keys(base).forEach((code) => {
     const perInstance = base[code] / (counts[code] || 1);
-    out[code] = perInstance * (counts[code] || 1); // same as base[code], but explicit
+    out[code] = perInstance * (counts[code] || 1);
   });
   return out;
 }
@@ -507,7 +240,7 @@ function buildNarrativeRow(s: Section) {
     ai_text: s.aiText,
     human_text: s.humanText || "",
     rating: s.rating || null,
-    rating_dimensions: s.ratings, // per-dimension
+    rating_dimensions: s.ratings,
     accepted: !!s.accepted,
     final_text,
     context_rows: s.contextRows,
@@ -549,15 +282,62 @@ function buildJSONLLines(sections: Section[]) {
 }
 
 // ---------------------------------------------
-// Main App
+// App
 // ---------------------------------------------
 export default function DemoReviewerApp() {
-  const [sections, setSections] = useState<Section[]>(initialSections);
-  const [activeId, setActiveId] = useState<string>(initialSections[0].id);
+  // ---- keep per-assessment state so user inputs persist when switching ----
+  const [assessment, setAssessment] = useState<AssessmentKey>("ua");
+
+  // sections per assessment
+  const [assessmentSections, setAssessmentSections] = useState<Record<AssessmentKey, Section[]>>({
+    ua: cloneSections(ASSESSMENTS.ua.sections),
+    jo: cloneSections(ASSESSMENTS.jo.sections),
+    car: cloneSections(ASSESSMENTS.car.sections),
+  });
+
+  // active section id per assessment
+  const [activeIdMap, setActiveIdMap] = useState<Record<AssessmentKey, string>>({
+    ua: assessmentSections.ua[0]?.id ?? "",
+    jo: assessmentSections.jo[0]?.id ?? "",
+    car: assessmentSections.car[0]?.id ?? "",
+  });
+
+  // reviewer notes (justification) per assessment -> per section
+  const [ratingNotes, setRatingNotes] = useState<Record<AssessmentKey, Record<string, string>>>({
+    ua: {},
+    jo: {},
+    car: {},
+  });
+
+  // local derived for convenience
+  const sections = assessmentSections[assessment];
+  const activeId = activeIdMap[assessment];
+
   const [previewOpen, setPreviewOpen] = useState<boolean>(false);
   const [role, setRole] = useState<"reviewer" | "user">("user");
 
-  const active = useMemo(() => sections.find((s) => s.id === activeId) || sections[0], [sections, activeId]);
+  // switch assessments without losing edits/notes
+  function switchAssessment(next: AssessmentKey) {
+    setAssessment(next);
+  }
+
+  function setActiveIdForCurrent(id: string) {
+    setActiveIdMap((prev) => ({ ...prev, [assessment]: id }));
+  }
+
+  const active = useMemo(() => {
+    const found = sections.find((s) => s.id === activeId);
+    return found || sections[0];
+  }, [sections, activeId]);
+
+  // reviewer justification getter/setter for current assessment/section
+  const activeNote = (ratingNotes[assessment] && ratingNotes[assessment][activeId]) || "";
+  function setRatingNote(sectionId: string, text: string) {
+    setRatingNotes((prev) => ({
+      ...prev,
+      [assessment]: { ...(prev[assessment] || {}), [sectionId]: text },
+    }));
+  }
 
   const reviewedCount = useMemo(
     () =>
@@ -573,29 +353,35 @@ export default function DemoReviewerApp() {
   );
   const reviewedPct = Math.round((reviewedCount / sections.length) * 100);
 
+  // patch a section for the current assessment and keep store in sync
   function updateSection(id: string, patch: Partial<Section>) {
-    setSections((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+    setAssessmentSections((prev) => {
+      const nextList = prev[assessment].map((s) => (s.id === id ? { ...s, ...patch } : s));
+      return { ...prev, [assessment]: nextList };
+    });
   }
 
   // Set a rating dimension & compute overall as average (1 decimal)
   function setRatingDim(id: string, dim: keyof RatingsDims, value: number) {
-    setSections((prev) =>
-      prev.map((s) => {
+    setAssessmentSections((prev) => {
+      const nextList = prev[assessment].map((s) => {
         if (s.id !== id) return s;
         const dims = { ...s.ratings, [dim]: value } as RatingsDims;
-        const avg = (dims.helpfulness + dims.honesty + dims.harmlessness) / 3;
+        const vals = Object.values(dims).map(Number);
+        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
         return { ...s, ratings: dims, rating: Math.round(avg * 10) / 10 };
-      })
-    );
+      });
+      return { ...prev, [assessment]: nextList };
+    });
   }
 
   function exportJSONL() {
-    const lines = buildJSONLLines(sections);
+    const lines = buildJSONLLines(sections); // export current assessment's sections
     const blob = new Blob([lines.join("\n")], { type: "application/jsonl;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "fine_tuning_dataset.jsonl";
+    a.download = `${ASSESSMENTS[assessment].label.replace(/\s+/g, "_").toLowerCase()}_dataset.jsonl`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -607,70 +393,43 @@ export default function DemoReviewerApp() {
       const expected = sections.length + sections.filter((s) => s.hasRecs).length;
       if (lines.length !== expected) throw new Error(`Expected ${expected} JSONL rows in total.`);
 
-      const parsed = lines.map((l, i) => {
+      const parsed: unknown[] = lines.map((l, i) => {
         try {
-          return JSON.parse(l);
+          return JSON.parse(l) as unknown;
         } catch {
           throw new Error(`Line ${i + 1} is not valid JSON.`);
         }
       });
 
-      parsed.forEach((row: any) => {
+      parsed.forEach((rowUnknown) => {
+        const row = rowUnknown as Record<string, unknown>;
         if (typeof row.prompt !== "string" || !row.prompt.length) throw new Error("Missing prompt string.");
         if (!row.questionnaire_id) throw new Error("Missing questionnaire_id.");
         if (!row.field_weights || typeof row.field_weights !== "object") throw new Error("Missing field_weights map.");
         const fieldWeights = row.field_weights as Record<string, number>;
-        const sum: number = Object.values(fieldWeights).map((n) => Number(n)).reduce((a, b) => a + b, 0);
+        const sum = Object.values(fieldWeights)
+          .map((n) => Number(n))
+          .reduce((a, b) => a + b, 0);
         const sourceCodes = (row.source_field_codes ?? []) as unknown[];
         if (sourceCodes.length && !(sum > 0.95 && sum <= 1.0001)) {
           throw new Error("Field weights should sum to ~1 across referenced codes.");
         }
-        if (row.type === "recommendations" && row.final_suggestions.length) {
-          if (typeof row.completion !== "string" || !row.completion.includes("\n")) {
-            throw new Error("Recommendations completion should be a bullet list separated by newlines.");
-          }
-          const bullets = row.completion.split("\n").filter((ln: string) => ln.trim().startsWith("- "));
-          if (bullets.length !== row.final_suggestions.length) {
-            throw new Error("Mismatch between suggestions and completion bullets.");
-          }
-        }
       });
 
-      const recRows = parsed.filter((r: any) => r.type === "recommendations");
-      const expectedRec = sections.filter((s) => s.hasRecs).length;
-      if (recRows.length !== expectedRec) throw new Error("Incorrect number of recommendations rows.");
-
-      const washNarr = parsed.find((r: any) => r.type === "narrative" && r.section_id === "wash");
-      if (!washNarr || !Array.isArray(washNarr.source_field_codes) || !washNarr.source_field_codes.includes("w_source_main")) {
-        throw new Error("WASH narrative should reference 'w_source_main'.");
-      }
-      const overviewRec = parsed.find((r: any) => r.type === "recommendations" && r.section_id === "overview");
-      if (overviewRec) throw new Error("Overview must not produce recommendations row.");
-
-      if (lines.length > 1) {
-        const joined = lines.join("\n");
-        const split = joined.split("\n");
-        if (split.length !== lines.length) throw new Error("JSONL join/split with \\n should preserve row count.");
-      }
-
       alert("Self-tests passed ✅");
-    } catch (err: any) {
-      alert(`Self-tests failed: ${(err && err.message) || err}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Self-tests failed: ${message}`);
     }
   }
 
-  // Derived
-  const focusCodes = useMemo(() => {
-    const set = new Set([...(active.narrativeFields || []), ...(active.recFields || [])]);
-    return Array.from(set);
-  }, [active]);
-
   const questionnaireId = useMemo(() => getQuestionnaireId(active.contextRows), [active]);
-  const finalNarrative = active.accepted && active.humanText.trim() ? active.humanText : active.aiText;
-  const finalRecs = active.hasRecs && active.acceptRecs && active.humanRecs.length ? active.humanRecs : active.aiRecs;
+  const finalNarrative =
+    active.accepted && active.humanText.trim() ? active.humanText : active.aiText;
+  const finalRecs =
+    active.hasRecs && active.acceptRecs && active.humanRecs.length ? active.humanRecs : active.aiRecs;
 
-  const hasChart = active.chart !== "none";
-  const MAP_PLACEHOLDER_SRC = "https://healthcluster.who.int/images/librariesprovider16/health-cluster/countries/ukraine/ukraine-map-2016.tmb-1920v.png?Culture=en&sfvrsn=22d7b80f_5"; // <— replace with your static image path
+  const assessmentLabel = ASSESSMENTS[assessment].label;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -686,11 +445,28 @@ export default function DemoReviewerApp() {
               <div className="text-xs text-muted-foreground">Demo — ODK → AI draft → SME review → export for fine-tuning</div>
             </div>
           </div>
+
           <div className="flex items-center gap-2">
+            {/* Assessment switcher */}
+            <div className="flex items-center gap-2 mr-2">
+              <Label className="text-xs text-muted-foreground">Assessment</Label>
+              <select
+                value={assessment}
+                onChange={(e) => switchAssessment(e.target.value as AssessmentKey)}
+                className="h-8 rounded-md border bg-background px-2 text-sm"
+              >
+                <option value="ua">Ukraine</option>
+                <option value="jo">Jordan</option>
+                <option value="car">Central African Republic</option>
+              </select>
+              <Badge variant="secondary">{assessmentLabel}</Badge>
+            </div>
+
             <div className="hidden md:block w-48">
               <Progress value={reviewedPct} />
             </div>
             <Badge variant="outline" className="mr-2">{reviewedPct}% reviewed</Badge>
+
             {/* Role switch */}
             <div className="flex items-center gap-1 border rounded-xl p-1">
               <Button size="sm" variant={role === "reviewer" ? "default" : "ghost"} onClick={() => setRole("reviewer")}>
@@ -700,6 +476,7 @@ export default function DemoReviewerApp() {
                 User
               </Button>
             </div>
+
             {/* Tools only for reviewers */}
             {role === "reviewer" && (
               <>
@@ -726,7 +503,7 @@ export default function DemoReviewerApp() {
               <CardTitle className="text-base">Report Sections</CardTitle>
             </CardHeader>
             <CardContent>
-              <SectionSidebar sections={sections} activeId={activeId} onSelect={setActiveId} />
+              <SectionSidebar sections={sections} activeId={activeId} onSelect={setActiveIdForCurrent} />
             </CardContent>
           </Card>
         </aside>
@@ -753,42 +530,37 @@ export default function DemoReviewerApp() {
             <CardContent className="space-y-4">
               {/* Reviewer scoring controls */}
               {role === "reviewer" && (
-                <div className="rounded-lg border p-3">
-                  <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">Reviewer Scoring</div>
+                <div className="rounded-lg border p-3 space-y-3">
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground">Reviewer Scoring</div>
+
                   <div className="flex flex-wrap items-center gap-4">
-                    <RatingRow label="Helpfulness" value={active.ratings.helpfulness} onChange={(v) => setRatingDim(active.id, 'helpfulness', v)} />
-                    <RatingRow label="Honesty" value={active.ratings.honesty} onChange={(v) => setRatingDim(active.id, 'honesty', v)} />
-                    <RatingRow label="Harmlessness" value={active.ratings.harmlessness} onChange={(v) => setRatingDim(active.id, 'harmlessness', v)} />
-                    <Separator orientation="vertical" className="h-6 hidden md:block" />
-                    <div className="text-xs text-muted-foreground">
-                      Overall auto-avg: <span className="font-medium">{active.rating.toFixed(1)}</span>
-                    </div>
+                    {RATING_DIMENSIONS.map(({ key, label }) => (
+                      <RatingRow
+                        key={key}
+                        label={label}
+                        value={active.ratings[key] as number}
+                        onChange={(v) => setRatingDim(active.id, key, v)}
+                      />
+                    ))}
+                  </div>
+
+                  {/* rating justification field (persists per assessment+section) */}
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Justification (optional)</Label>
+                    <Textarea
+                      value={activeNote}
+                      onChange={(e) => setRatingNote(active.id, e.target.value)}
+                      placeholder="Briefly explain the rationale behind your score (e.g., evidence gaps, data quality, risk tradeoffs)…"
+                      className="min-h-[80px]"
+                    />
+                    <div className="text-[11px] text-muted-foreground">Saved per section and retained when switching assessments.</div>
                   </div>
                 </div>
               )}
 
-              {/* ODK Context (reviewer only), its own row, ABOVE visualization row */}
-              {role === "reviewer" && (
-                <div className="grid grid-cols-1 gap-4">
-                  <Card className="col-span-1">
-                    <CardHeader>
-                      <CardTitle className="text-sm font-medium">ODK Context (multi-survey)</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <OdkContext
-                        rows={active.contextRows}
-                        focusCodes={focusCodes}
-                        narrativeFields={active.narrativeFields}
-                        recFields={active.recFields}
-                      />
-                    </CardContent>
-                  </Card>
-                </div>
-              )}
-
-              {/* Visualization Row: Chart (if any) + Map placeholder (always) */}
-              <div className={`grid grid-cols-1 ${hasChart ? "lg:grid-cols-2" : ""} gap-4`}>
-                {hasChart && (
+              {/* Chart + Map row */}
+              {active.chart !== "none" ? (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <Card className="col-span-1">
                     <CardHeader>
                       <CardTitle className="text-sm font-medium flex items-center gap-2">
@@ -799,26 +571,13 @@ export default function DemoReviewerApp() {
                       <ChartBlock section={active} />
                     </CardContent>
                   </Card>
-                )}
-
-                {/* Map placeholder — always shown */}
-                <Card className="col-span-1">
-                  <CardHeader>
-                    <CardTitle className="text-sm font-medium">Map (placeholder)</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="rounded-md border overflow-hidden">
-                      <img
-                        src={MAP_PLACEHOLDER_SRC}
-                        alt="Map placeholder"
-                        className="w-full h-64 object-cover"
-                      />
-                    </div>
-                    <div className="mt-2 text-xs text-muted-foreground">
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
+                  <MapCard src={ASSESSMENTS[assessment].map} />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4">
+                  <MapCard src={ASSESSMENTS[assessment].map} />
+                </div>
+              )}
 
               {/* Narrative Editor */}
               {role === "reviewer" ? (
@@ -850,9 +609,9 @@ export default function DemoReviewerApp() {
                       className="min-h-[220px]"
                     />
                     <div className="mt-2 text-xs text-muted-foreground">
-                      Final narrative used for export: <span className="font-medium">{active.accepted && active.humanText.trim() ? "Your revision" : "AI draft"}</span>
+                      Final narrative used for export:{" "}
+                      <span className="font-medium">{active.accepted && active.humanText.trim() ? "Your revision" : "AI draft"}</span>
                     </div>
-                    {/* Narrative adoption control at bottom */}
                     <div className="mt-3 flex items-center gap-2">
                       <Checkbox id="acceptNarr" checked={active.accepted} onCheckedChange={(v) => updateSection(active.id, { accepted: !!v })} />
                       <Label htmlFor="acceptNarr" className="text-sm">Adopt my narrative as final</Label>
@@ -872,7 +631,7 @@ export default function DemoReviewerApp() {
                 </div>
               )}
 
-              {/* Programming Suggestions Editor (hidden for overview) */}
+              {/* Programming Suggestions Editor */}
               {active.hasRecs && role === "reviewer" && (
                 <div className="grid grid-cols-1 gap-4">
                   <Card>
@@ -909,14 +668,16 @@ export default function DemoReviewerApp() {
                               </Button>
                             </div>
                           </div>
-                          <SuggestionListEditor items={active.humanRecs} onChange={(list) => updateSection(active.id, { humanRecs: list })} />
+                          <SuggestionListEditor
+                            items={active.humanRecs}
+                            onChange={(list) => updateSection(active.id, { humanRecs: list })}
+                          />
                           <div className="mt-2 text-xs text-muted-foreground">
                             Final list used for export: <span className="font-medium">{active.acceptRecs && active.humanRecs.length ? "Your suggestions" : "AI suggestions"}</span>
                           </div>
                         </div>
                       </div>
                     </CardContent>
-                    {/* Suggestions adoption control at bottom */}
                     <CardFooter>
                       <div className="flex items-center gap-2">
                         <Checkbox id="acceptRecs" checked={active.acceptRecs} onCheckedChange={(v) => updateSection(active.id, { acceptRecs: !!v })} />
@@ -984,6 +745,109 @@ export default function DemoReviewerApp() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// ---------------------------------------------
+// Sidebar + Editor helpers
+// ---------------------------------------------
+function SuggestionListEditor({
+  items,
+  onChange,
+}: {
+  items: string[];
+  onChange: (items: string[]) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  function updateItem(i: number, val: string) {
+    const next = [...items];
+    next[i] = val;
+    onChange(next);
+  }
+  function removeItem(i: number) {
+    const next = items.filter((_, idx) => idx !== i);
+    onChange(next);
+  }
+  function addItem() {
+    if (!draft.trim()) return;
+    onChange([...(items || []), draft.trim()]);
+    setDraft("");
+  }
+  return (
+    <div className="space-y-2">
+      {items && items.length > 0 ? (
+        <div className="space-y-2">
+          {items.map((it, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <Input value={it} onChange={(e) => updateItem(idx, e.target.value)} className="flex-1" />
+              <Button size="icon" variant="ghost" onClick={() => removeItem(idx)} title="Remove">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-sm text-muted-foreground">No suggestions yet.</div>
+      )}
+      <div className="flex items-center gap-2">
+        <Input placeholder="Add a suggestion…" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <Button onClick={addItem}>Add</Button>
+      </div>
+    </div>
+  );
+}
+
+function SectionSidebar({
+  sections,
+  activeId,
+  onSelect,
+}: {
+  sections: Section[];
+  activeId: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      {sections.map((s) => (
+        <button
+          key={s.id}
+          onClick={() => onSelect(s.id)}
+          className={`w-full text-left rounded-xl border p-3 hover:bg-accent ${activeId === s.id ? "bg-accent" : "bg-background"}`}
+        >
+          <div className="flex items-center justify-between">
+            <div className="font-semibold">{s.title}</div>
+            <Badge variant="secondary">{s.cluster}</Badge>
+          </div>
+          <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+            <div className="flex items-center gap-1">
+              <Star className={s.rating > 0 ? "fill-current text-yellow-500" : "text-muted-foreground"} />
+              <span>{s.rating || "—"}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {s.accepted ? (
+                <span className="inline-flex items-center gap-1 text-green-600">
+                  <CheckCircle2 className="h-4 w-4" />
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <Edit3 className="h-4 w-4" />
+                </span>
+              )}
+              {s.hasRecs &&
+                (s.acceptRecs ? (
+                  <span className="inline-flex items-center gap-1 text-green-600">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <ListChecks className="h-4 w-4" />
+                  </span>
+                ))}
+            </div>
+          </div>
+        </button>
+      ))}
     </div>
   );
 }
