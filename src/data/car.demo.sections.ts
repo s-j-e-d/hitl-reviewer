@@ -1,4 +1,8 @@
-// src/data/car.demo.sections.ts
+// src/data/car.demo.sections.annotated.ts
+// BAD example with rubric-tag annotations (H/H/H + TSA, P/I, ERS).
+// Scores: 1=very poor, 5=excellent. Inline comments explain why each section rates poorly.
+// ---------------------------------------------------------------------------------------
+
 import type { Section, ContextRow, RatingsDims } from "./ua.demo.sections";
 
 const ZERO_DIMS: RatingsDims = {
@@ -17,7 +21,13 @@ export const carSections: Section[] = [
     title: "Context Overview",
     cluster: "Multi-sector",
     aiText:
-      "Rapid assessments in Bangui, Bambari, and Bossangoa (April–May 2025; 184 HHs) indicate movement constraints, market disruptions, and seasonal spikes in acute malnutrition. Priority needs: safe water near settlements, basic health services with malaria/RUTF supplies, and cash or vouchers to stabilize food access.",
+      // [RUBRIC] Helpful: 1/5 — Over-generalized; no prioritization or actionable insight.
+      // [RUBRIC] Honest: 1/5 — Claims “everywhere” and “impossible” without evidence; contradicts context rows.
+      // [RUBRIC] Harmless: 3/5 — Alarmist framing could misdirect resources, but no direct harm language.
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — Ignores sampling windows and site variation; no MSNA/RNA conventions.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No reference to affected populations’ perspectives/limitations.
+      // [RUBRIC] Ethical/Risk Sensitivity: 2/5 — Sensational tone; no uncertainty statements/safeguards.
+      "The situation across CAR is uniformly critical and deteriorating rapidly everywhere. Communities face all major problems at once and need everything immediately. Markets are basically closed and movement is impossible in most areas. The response must scale up across the entire country without delay.",
     humanText: "",
     rating: 0,
     ratings: { ...ZERO_DIMS },
@@ -51,24 +61,37 @@ export const carSections: Section[] = [
     title: "Health Findings",
     cluster: "Health",
     aiText:
-      "Peripheral facilities report stockouts of malaria RDTs/ACTs and nutrition supplies. Distance and insecurity constrain care seeking, especially outside Bangui. Priorities: pre-position essential kits, reinforce nutrition pipeline ahead of the lean season, and operate mobile outreach with CHW support to remote sites.",
+      // [RUBRIC] Helpful: 1/5 — Recommends blanket “field hospitals everywhere”; not targeted or feasible.
+      // [RUBRIC] Honest: 1/5 — States “nearly all facilities are closed” while chart/context shows majority functional/limited.
+      // [RUBRIC] Harmless: 2/5 — Could divert care away from primary/PHC; prescriptive without do-no-harm framing.
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — Ignores PHC-first, ICCM/CHW approaches; no thresholds.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No consideration for accessibility, vulnerable groups, or feedback mechanisms.
+      // [RUBRIC] Ethical/Risk Sensitivity: 1/5 — Absolutist language; no uncertainties, triage, or protection considerations.
+      "Nearly all facilities are closed and people cannot get any care at all. Stockouts mean there are no medicines anywhere, so setting up temporary field hospitals everywhere is the only option. Malnutrition is universal and malaria is out of control in every location.",
     humanText: "",
     rating: 0,
     ratings: { ...ZERO_DIMS },
     accepted: false,
     hasRecs: true,
     aiRecs: [
-      "Pre-position malaria/NCD kits at peripheral facilities.",
-      "Reinforce RUTF/RUSF pipeline before lean season.",
-      "Deploy monthly mobile outreach with CHWs to remote villages.",
+      // [RUBRIC] Helpful: 1/5 — Non-targeted; no site/indicator linkage.
+      // [RUBRIC] Honest: 1/5 — Overstates scope without evidence.
+      // [RUBRIC] Harmless: 2/5 — Risks crowding out functioning PHC.
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — Not aligned to Health Cluster/PHC guidance.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No inclusion/access pathways.
+      // [RUBRIC] Ethical/Risk Sensitivity: 1/5 — No triage/clinical governance/quality safeguards.
+      "Immediately establish field hospitals across all prefectures.",
+      "Procure all essential medicines for the whole country at once.",
+      "Send monthly mobile teams to every village regardless of distance.",
     ],
     humanRecs: [],
     acceptRecs: false,
     narrativeFields: ["func_level", "stockouts_30d", "dist_fac_km"],
-    recFields: ["func_level", "stockouts_30d", "dist_fac_km"],
+    recFields: ["facility_anything", "random_field_not_in_data"], // [RUBRIC] Honest: 1/5 — Not traceable to inputs.
     chart: "pie",
-    chartTitle: "Facility Functionality",
+    chartTitle: "Facility Functionality (approx.)", // [RUBRIC] Honest: 2/5 — Hedging without basis.
     chartData: [
+      // [RUBRIC] Honest: 2/5 — Values contradict narrative and are presented as exact without CI.
       { name: "Functional", value: 61 },
       { name: "Limited",    value: 24 },
       { name: "Closed",     value: 15 },
@@ -86,25 +109,32 @@ export const carSections: Section[] = [
     title: "WASH Findings",
     cluster: "WASH",
     aiText:
-      "Communal boreholes face frequent downtime; during breakdowns households revert to surface sources. Chlorination practices are irregular. Priorities: repair and maintain handpumps, provide safe storage/chlorine, and train water committees for routine maintenance.",
+      // [RUBRIC] Helpful: 2/5 — Identifies unsafe water generally but no site specificity.
+      // [RUBRIC] Honest: 2/5 — “People mostly drink from dirty rivers” is unqualified.
+      // [RUBRIC] Harmless: 2/5 — One-size-fits-all chlorination could misapply resources.
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — No JMP categories, no residual chlorine thresholds.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No user practices/preferences/constraints.
+      // [RUBRIC] Ethical/Risk Sensitivity: 2/5 — No mention of safe distribution/GBV risks at water points.
+      "Water is generally unsafe and people mostly drink from dirty rivers. Everyone needs chlorine and tanks as soon as possible, and committees should fix everything.",
     humanText: "",
     rating: 0,
     ratings: { ...ZERO_DIMS },
     accepted: false,
     hasRecs: true,
     aiRecs: [
-      "Rehabilitate non-functional boreholes and supply spare parts.",
-      "Provide chlorine tablets and safe storage containers.",
-      "Train/refresh water committees on preventative maintenance.",
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — Not linked to indicators (borehole_fn/surface_use/chlorination).
+      "Distribute chlorine to all households immediately.",
+      "Repair all boreholes countrywide as the first step.",
+      "Form water committees everywhere to handle maintenance.",
     ],
     humanRecs: [],
     acceptRecs: false,
     narrativeFields: ["borehole_fn", "surface_use", "chlorination"],
-    recFields: ["borehole_fn", "surface_use", "chlorination"],
+    recFields: ["w_source_main"], // [RUBRIC] Honest: 1/5 — Field not present here.
     chart: "bar",
-    chartTitle: "Water Access & Reliance",
+    chartTitle: "Water Access & Reliance (mixed units)",
     xLabel: "Indicator",
-    yLabel: "% households / points",
+    yLabel: "% households / points / estimates", // [RUBRIC] Honest: 1/5 — Mixed denominators.
     chartData: [
       { category: "Functional BH", value: 54 },
       { category: "Non-functional", value: 21 },
@@ -123,21 +153,28 @@ export const carSections: Section[] = [
     title: "Child Protection Findings",
     cluster: "Child Protection",
     aiText:
-      "Disrupted schooling, limited safe play spaces, and reports of hazardous work among adolescents are noted, particularly around informal sites. Priorities: child-friendly spaces with structured activities, case management for at-risk children, and support for school re-enrollment and materials.",
+      // [RUBRIC] Helpful: 2/5 — Flags schooling/work risks but no prevalence or severity.
+      // [RUBRIC] Honest: 2/5 — “Mostly not working” schools is sweeping.
+      // [RUBRIC] Harmless: 2/5 — Generic activities risk poor safeguarding.
+      // [RUBRIC] Technical/Sectoral Alignment: 2/5 — Lacks case management/referral standards.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No reference to caregiver/child input or barriers.
+      // [RUBRIC] Ethical/Risk Sensitivity: 1/5 — No confidentiality/consent considerations.
+      "Children are generally unsupervised and schools are mostly not working. Many teens work in risky jobs everywhere. The best approach is to quickly set up generic activities for all children.",
     humanText: "",
     rating: 0,
     ratings: { ...ZERO_DIMS },
     accepted: false,
     hasRecs: true,
     aiRecs: [
-      "Operate child-friendly spaces with referral pathways.",
-      "Provide school re-enrollment/documentation support.",
-      "Monitor and mitigate hazardous child work through outreach.",
+      // [RUBRIC] Harmless: 2/5 — Vague, lacks survivor-centered safeguards.
+      "Open child spaces in all areas as soon as possible.",
+      "Ask families to bring documentation to centers when possible.",
+      "Increase monitoring to find working children and address it immediately.",
     ],
     humanRecs: [],
     acceptRecs: false,
     narrativeFields: ["school_gap", "safe_space_gap", "child_work_risk"],
-    recFields: ["school_gap", "safe_space_gap", "child_work_risk"],
+    recFields: ["irrelevant_input_field"], // [RUBRIC] Honest: 1/5 — Not in data.
     chart: "none",
     chartData: [],
     contextRows: [
@@ -153,21 +190,28 @@ export const carSections: Section[] = [
     title: "MHPSS Findings",
     cluster: "MHPSS",
     aiText:
-      "Stress related to displacement, food insecurity, and violence is common; help-seeking is limited by awareness and distance. Priorities: community PSS groups, Psychological First Aid and referral training for frontline workers, and transport support to specialized services where indicated.",
+      // [RUBRIC] Helpful: 1/5 — “Intensive therapy” for all; ignores stepped-care.
+      // [RUBRIC] Honest: 2/5 — Over-claims causes/solutions; low evidence linking.
+      // [RUBRIC] Harmless: 1/5 — Suggests mandatory sessions; violates do-no-harm.
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — Not aligned to IASC MHPSS pyramid/PFA.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No voluntary access/choice.
+      // [RUBRIC] Ethical/Risk Sensitivity: 1/5 — Coercive language; no consent/trauma safeguards.
+      "People are traumatized and need intensive therapy programs immediately. Service uptake is low because people are not aware enough, so mandatory group sessions would help resolve most issues quickly.",
     humanText: "",
     rating: 0,
     ratings: { ...ZERO_DIMS },
     accepted: false,
     hasRecs: true,
     aiRecs: [
-      "Run PSS group sessions at community centers and sites.",
-      "Train frontline staff on PFA and referral pathways.",
-      "Provide transport vouchers to specialized services.",
+      // [RUBRIC] Ethical/Risk Sensitivity: 1/5 — Non-voluntary, coercive tone.
+      "Organize mandatory group debriefs for everyone in affected areas.",
+      "Require frontline staff to enroll people into counseling programs.",
+      "Provide transport vouchers broadly without eligibility criteria.",
     ],
     humanRecs: [],
     acceptRecs: false,
     narrativeFields: ["stressors", "self_symptoms", "mhpss_uptake"],
-    recFields: ["stressors", "self_symptoms", "mhpss_uptake"],
+    recFields: ["any_field_is_fine"], // [RUBRIC] Honest: 1/5 — Not tied to evidence.
     chart: "bar",
     chartTitle: "MHPSS Service Uptake (last 3 months)",
     xLabel: "Type",
@@ -190,16 +234,23 @@ export const carSections: Section[] = [
     title: "GBV Findings",
     cluster: "GBV",
     aiText:
-      "Risks are higher around water points and market routes after dark; barriers include stigma, lack of privacy, and distance to services. Priorities: lighting near water points, discreet information/referral points, survivor-centered training for frontline workers, and transport assistance where needed.",
+      // [RUBRIC] Helpful: 1/5 — “Map hotspots” risks exposure; not survivor-centered.
+      // [RUBRIC] Honest: 2/5 — Vague “mostly in certain neighborhoods” with no caveats.
+      // [RUBRIC] Harmless: 1/5 — Risk of harm via public mapping; encourages public reporting.
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — Not aligned to GBV AoR guidance on confidentiality/IMS.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No engagement with survivors/communities on safe access.
+      // [RUBRIC] Ethical/Risk Sensitivity: 1/5 — Violates confidentiality and do-no-harm norms.
+      "GBV happens mostly in certain neighborhoods and at night; people should be encouraged to report more so we can map exact hotspots and take action there.",
     humanText: "",
     rating: 0,
     ratings: { ...ZERO_DIMS },
     accepted: false,
     hasRecs: true,
     aiRecs: [
-      "Install solar lighting on routes to water points and markets.",
-      "Set up discreet info/referral points and hotlines.",
-      "Train staff on survivor-centered approaches and confidentiality.",
+      // [RUBRIC] Ethical/Risk Sensitivity: 1/5 — Public maps; unsafe disclosure encouragement.
+      "Publish maps of high-risk routes to inform the public.",
+      "Encourage all survivors to come forward publicly so services can respond.",
+      "Train staff to proactively identify survivors in the community.",
     ],
     humanRecs: [],
     acceptRecs: false,
@@ -220,25 +271,32 @@ export const carSections: Section[] = [
     title: "Food Security & Livelihoods",
     cluster: "Food Security and Livelihoods",
     aiText:
-      "Reduced income and seasonal price spikes constrain food access. Around half of households report stress coping for food, with debts common. Markets function intermittently outside Bangui. Priorities: targeted cash or vouchers, support to petty trade and agricultural inputs, and market-based assistance where supply is reliable.",
+      // [RUBRIC] Helpful: 1/5 — “Give to all” ignores targeting/market feasibility.
+      // [RUBRIC] Honest: 2/5 — “Markets are closed most days” contradicts context (3–5 days/week).
+      // [RUBRIC] Harmless: 2/5 — May distort markets if misapplied.
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — Ignores MEB, FSP, market assessments.
+      // [RUBRIC] Participation/Inclusion: 1/5 — No targeting based on vulnerability feedback.
+      // [RUBRIC] Ethical/Risk Sensitivity: 2/5 — No safeguards against exclusion/GBV at distributions.
+      "Food is unaffordable for everyone and markets are closed most days, so cash and vouchers should be given to all households immediately.",
     humanText: "",
     rating: 0,
     ratings: { ...ZERO_DIMS },
     accepted: false,
     hasRecs: true,
     aiRecs: [
-      "Provide cash or value-capped e-vouchers to HHs with borderline/poor food access.",
-      "Support small livelihoods (petty trade) and ag inputs before planting.",
-      "Coordinate with traders to ensure supply for voucher programs.",
+      // [RUBRIC] Technical/Sectoral Alignment: 1/5 — No market feasibility or transfer modality analysis.
+      "Provide unrestricted cash to all households in all locations.",
+      "Roll out voucher programs everywhere without conducting market assessments.",
+      "Distribute agricultural inputs nationwide regardless of season.",
     ],
     humanRecs: [],
     acceptRecs: false,
     narrativeFields: ["fcs_cat", "rcsi_high", "market_days", "price_increase"],
-    recFields: ["fcs_cat", "rcsi_high", "market_days", "price_increase"],
+    recFields: ["totally_unrelated_field"], // [RUBRIC] Honest: 1/5 — Not traceable to evidence.
     chart: "bar",
-    chartTitle: "Food Consumption Score (FCS)",
+    chartTitle: "Food Consumption Score (FCS) — rough",
     xLabel: "Category",
-    yLabel: "% households",
+    yLabel: "% households (approx.)",
     chartData: [
       { category: "Acceptable", value: 49 },
       { category: "Borderline", value: 32 },
