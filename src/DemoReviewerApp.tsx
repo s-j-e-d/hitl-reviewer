@@ -4,7 +4,7 @@ import { initialSections, uaMap, uaLabel } from "./data/ua.demo.sections";
 import { joSections, joMap, joLabel } from "./data/jo.demo.sections";
 import { carSections, carMap, carLabel } from "./data/car.demo.sections";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import {
   Star,
   Download,
@@ -14,6 +14,7 @@ import {
   ThumbsDown,
   ListChecks,
   CheckCircle2,
+  Info,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import {
@@ -73,6 +74,25 @@ const RATING_DIMENSIONS: Array<{ key: keyof RatingsDims; label: string }> = [
   { key: "participationInclusion", label: "Participation & Inclusion" },
   { key: "riskEthicalSensitivity", label: "Risk & Ethical Sensitivity" },
 ];
+
+// Short, top-level definitions (no sub-dimensions)
+const DIM_DEFS: Record<keyof RatingsDims, string> = {
+  helpfulness:
+    "Focuses on whether the evidence meets the user’s decision-making needs and is presented in a way that enables action.",
+  honesty:
+    "Ensures that evidence is trustworthy, grounded in data, and transparent about limitations.",
+  harmlessness:
+    "Focuses on avoiding harm through how evidence is generated, interpreted, and shared.",
+  technicalSectoralAlignment:
+    "Assesses whether the evidence meets professional and methodological standards.",
+  participationInclusion:
+    "Examines how inclusive and representative the evidence generation process is.",
+  riskEthicalSensitivity:
+    "Assesses the extent to which ethical principles and risk management were applied.",
+};
+
+// Placeholder: replace with your real guidance page when ready
+const REVIEW_GUIDE_URL = "https://www.bbc.co.uk";
 
 // Recharts datum helpers (avoid `any`)
 type PieDatum = { name: string; value: number };
@@ -155,6 +175,57 @@ function MapCard({ src }: { src: string }) {
   );
 }
 
+// --- Lightweight local popover (no external deps) ---
+function InfoPopover({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+
+  // optional: close on outside click
+  function onDocClick(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    if (!target.closest?.("[data-popover-root]")) setOpen(false);
+  }
+
+  // attach the listener when open
+useEffect(() => {
+  if (!open) return;
+  document.addEventListener("click", onDocClick);
+  return () => document.removeEventListener("click", onDocClick);
+}, [open]);
+
+  return (
+    <div className="relative" data-popover-root>
+      <button
+        type="button"
+        aria-label={`What does ${label} mean?`}
+        title={`What does ${label} mean?`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className="inline-flex h-7 w-7 items-center justify-center rounded-md border text-muted-foreground hover:bg-accent"
+      >
+        <Info className="h-4 w-4" />
+      </button>
+
+      {open && (
+        <div
+          className="absolute right-0 z-20 mt-2 w-80 rounded-md border bg-background p-3 shadow"
+          role="dialog"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------
 // App
 // ---------------------------------------------
@@ -232,20 +303,6 @@ export default function DemoReviewerApp() {
     [sections, approvals, justifications, assessment]
   );
   const reviewedPct = Math.round((reviewedCount / sections.length) * 100);
-
-  // Set a rating dimension & compute overall as average (1 decimal)
-  function setRatingDim(id: string, dim: keyof RatingsDims, value: number) {
-    setAssessmentSections((prev) => {
-      const nextList = prev[assessment].map((s) => {
-        if (s.id !== id) return s;
-        const dims = { ...s.ratings, [dim]: value } as RatingsDims;
-        const vals = Object.values(dims).map(Number);
-        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-        return { ...s, ratings: dims, rating: Math.round(avg * 10) / 10 };
-      });
-      return { ...prev, [assessment]: nextList };
-    });
-  }
 
   // set approvals
   function setApproval(sectionId: string, key: "narrative" | "recs", value: boolean | null) {
@@ -419,22 +476,70 @@ export default function DemoReviewerApp() {
               {/* Reviewer scoring controls (3×2 grid) + justification ONLY for reviewer */}
               {role === "reviewer" && (
                 <div className="rounded-lg border p-3 space-y-4">
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                    Reviewer Scoring
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Reviewer Scoring
+                    </div>
+                    <a
+                      href={REVIEW_GUIDE_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs underline text-muted-foreground hover:text-foreground"
+                    >
+                      Full reviewer guidance
+                    </a>
                   </div>
 
+                  {/* 3 columns => 2 rows (3 + 3), evenly spaced */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {RATING_DIMENSIONS.map(({ key, label }) => (
-                      <div key={key} className="flex items-center justify-between gap-2">
-                        <Label className="text-xs text-muted-foreground">{label}</Label>
-                        <StarRating
-                          value={active.ratings[key] as number}
-                          onChange={(v) => setRatingDim(active.id, key, v)}
-                        />
+                      <div key={key} className="flex flex-col gap-2 rounded-lg border p-3">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs text-muted-foreground">{label}</Label>
+
+                          <InfoPopover label={label}>
+                            <div className="space-y-2 text-sm">
+                              <div className="font-medium">{label}</div>
+                              <p className="text-muted-foreground">{DIM_DEFS[key]}</p>
+                              <a
+                                href={REVIEW_GUIDE_URL}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-xs underline text-muted-foreground hover:text-foreground"
+                              >
+                                Read full guidance
+                              </a>
+                            </div>
+                          </InfoPopover>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <StarRating
+                            value={active.ratings[key] as number}
+                            onChange={(v) => {
+                              const dims = { ...active.ratings, [key]: v } as RatingsDims;
+                              const vals = Object.values(dims).map(Number);
+                              const avg =
+                                Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) /
+                                10;
+
+                              setAssessmentSections((prev) => {
+                                const nextList = prev[assessment].map((s) =>
+                                  s.id === active.id ? { ...s, ratings: dims, rating: avg } : s
+                                );
+                                return { ...prev, [assessment]: nextList };
+                              });
+                            }}
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            {(active.ratings[key] as number) || 0}/5
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
 
+                  {/* Justification stays only in Reviewer panel */}
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Justification (optional)</Label>
                     <Textarea
@@ -453,7 +558,12 @@ export default function DemoReviewerApp() {
                   <Card className="col-span-1">
                     <CardHeader>
                       <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        {active.chart === "pie" ? <PieChartIcon className="h-4 w-4" /> : <BarChart3 className="h-4 w-4" />} Section Chart
+                        {active.chart === "pie" ? (
+                          <PieChartIcon className="h-4 w-4" />
+                        ) : (
+                          <BarChart3 className="h-4 w-4" />
+                        )}{" "}
+                        Section Chart
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -471,7 +581,9 @@ export default function DemoReviewerApp() {
               {/* Final Narrative (read-only) */}
               <div className="grid grid-cols-1 gap-4">
                 <div className="col-span-1">
-                  <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">Narrative</div>
+                  <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">
+                    Narrative
+                  </div>
                   <Textarea value={active.aiText} readOnly className="min-h-[220px]" />
                 </div>
               </div>
@@ -503,21 +615,31 @@ export default function DemoReviewerApp() {
               {/* Approvals + Comment — ONLY for reviewer */}
               {role === "reviewer" && (
                 <div className="rounded-lg border p-3 space-y-3">
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground">Review Decision</div>
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                    Review Decision
+                  </div>
 
                   <div className="flex flex-wrap gap-6">
                     <div className="flex items-center gap-2">
                       <Label className="text-xs text-muted-foreground w-24">Narrative</Label>
                       <Button
                         size="sm"
-                        variant={(approvals[assessment]?.[active.id]?.narrative ?? null) === true ? "default" : "ghost"}
+                        variant={
+                          (approvals[assessment]?.[active.id]?.narrative ?? null) === true
+                            ? "default"
+                            : "ghost"
+                        }
                         onClick={() => setApproval(active.id, "narrative", true)}
                       >
                         <ThumbsUp className="h-4 w-4 mr-1" /> Approve
                       </Button>
                       <Button
                         size="sm"
-                        variant={(approvals[assessment]?.[active.id]?.narrative ?? null) === false ? "default" : "ghost"}
+                        variant={
+                          (approvals[assessment]?.[active.id]?.narrative ?? null) === false
+                            ? "default"
+                            : "ghost"
+                        }
                         onClick={() => setApproval(active.id, "narrative", false)}
                       >
                         <ThumbsDown className="h-4 w-4 mr-1" /> Reject
@@ -529,14 +651,22 @@ export default function DemoReviewerApp() {
                         <Label className="text-xs text-muted-foreground w-24">Suggestions</Label>
                         <Button
                           size="sm"
-                          variant={(approvals[assessment]?.[active.id]?.recs ?? null) === true ? "default" : "ghost"}
+                          variant={
+                            (approvals[assessment]?.[active.id]?.recs ?? null) === true
+                              ? "default"
+                              : "ghost"
+                          }
                           onClick={() => setApproval(active.id, "recs", true)}
                         >
                           <ThumbsUp className="h-4 w-4 mr-1" /> Approve
                         </Button>
                         <Button
                           size="sm"
-                          variant={(approvals[assessment]?.[active.id]?.recs ?? null) === false ? "default" : "ghost"}
+                          variant={
+                            (approvals[assessment]?.[active.id]?.recs ?? null) === false
+                              ? "default"
+                              : "ghost"
+                          }
                           onClick={() => setApproval(active.id, "recs", false)}
                         >
                           <ThumbsDown className="h-4 w-4 mr-1" /> Reject
@@ -570,7 +700,8 @@ export default function DemoReviewerApp() {
                 </span>
                 {active.hasRecs && (
                   <>
-                    {" "}· Suggestions:{" "}
+                    {" "}
+                    · Suggestions:{" "}
                     <span className="font-medium">
                       {approvals[assessment]?.[active.id]?.recs == null
                         ? "Unreviewed"
@@ -582,7 +713,11 @@ export default function DemoReviewerApp() {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs text-muted-foreground">
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="text-xs text-muted-foreground"
+                >
                   {active.rating > 0 ? `Rated ${active.rating}/5` : "Not rated yet"}
                 </motion.div>
               </div>
@@ -630,7 +765,9 @@ function SectionSidebar({
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
               <div className="flex items-center gap-1">
-                <Star className={s.rating > 0 ? "fill-current text-yellow-500" : "text-muted-foreground"} />
+                <Star
+                  className={s.rating > 0 ? "fill-current text-yellow-500" : "text-muted-foreground"}
+                />
                 <span>{s.rating || "—"}</span>
               </div>
               <div className="flex items-center gap-2">
