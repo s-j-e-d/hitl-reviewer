@@ -1,5 +1,5 @@
 // DemoReviewerApp.tsx
-import type { Section, ContextRow, RatingsDims } from "./data/ua.demo.sections";
+import type { Section, RatingsDims } from "./data/ua.demo.sections";
 import { initialSections, uaMap, uaLabel } from "./data/ua.demo.sections";
 import { joSections, joMap, joLabel } from "./data/jo.demo.sections";
 import { carSections, carMap, carLabel } from "./data/car.demo.sections";
@@ -8,15 +8,12 @@ import { useMemo, useState } from "react";
 import {
   Star,
   Download,
-  Edit3,
-  CheckCircle2,
-  RefreshCw,
-  FileJson,
   BarChart3,
   PieChart as PieChartIcon,
+  ThumbsUp,
+  ThumbsDown,
   ListChecks,
-  Trash2,
-  TestTube2,
+  CheckCircle2,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import {
@@ -31,14 +28,23 @@ import {
   Cell,
 } from "recharts";
 
+import {
+  Document,
+  Packer,
+  Paragraph,
+  HeadingLevel,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType,
+} from "docx";
+import { saveAs } from "file-saver";
+
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
 
@@ -98,25 +104,6 @@ function StarRating({
   );
 }
 
-function RatingRow({
-  label,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <Label className="text-xs text-muted-foreground w-20">{label}</Label>
-      <StarRating value={value} onChange={onChange} disabled={!!disabled} />
-    </div>
-  );
-}
-
 function ChartBlock({ section }: { section: Section }) {
   if (section.chart === "bar") {
     const data = section.chartData as BarDatum[];
@@ -168,119 +155,6 @@ function MapCard({ src }: { src: string }) {
   );
 }
 
-function getQuestionnaireId(rows: ContextRow[]): string {
-  if (!rows || !rows.length) return "";
-  const counts = rows.reduce<Record<string, number>>((acc, r) => {
-    acc[r.survey] = (acc[r.survey] || 0) + 1;
-    return acc;
-  }, {});
-  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
-}
-
-function CodeBadges({ codes }: { codes: string[] }) {
-  if (!codes || !codes.length) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {codes.map((c) => (
-        <span key={c} className="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-mono">
-          {c}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-// ---------- JSONL builders (unchanged) ----------
-function weightScheme(n: number): number[] {
-  if (!n) return [];
-  const arr = Array.from({ length: n }, (_, i) => n - i);
-  const sum = arr.reduce((a, b) => a + b, 0);
-  return arr.map((x) => x / sum);
-}
-
-function computeBaseWeights(fields: string[]): Record<string, number> {
-  const ws = weightScheme(fields.length);
-  const map: Record<string, number> = {};
-  fields.forEach((code, i) => {
-    map[code] = ws[i] || 0;
-  });
-  return map;
-}
-
-function countByCode(rows: ContextRow[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  rows.forEach((r) => {
-    counts[r.code] = (counts[r.code] || 0) + 1;
-  });
-  return counts;
-}
-
-function buildFieldWeightMap(fields: string[], rows: ContextRow[]): Record<string, number> {
-  const base = computeBaseWeights(fields);
-  const counts = countByCode(rows);
-  const out: Record<string, number> = {};
-  Object.keys(base).forEach((code) => {
-    const perInstance = base[code] / (counts[code] || 1);
-    out[code] = perInstance * (counts[code] || 1);
-  });
-  return out;
-}
-
-function buildNarrativeRow(s: Section) {
-  const final_text = s.accepted && s.humanText && s.humanText.trim() ? s.humanText : s.aiText;
-  const questionnaire_id = getQuestionnaireId(s.contextRows);
-  return {
-    type: "narrative",
-    section_id: s.id,
-    title: s.title,
-    cluster: s.cluster,
-    questionnaire_id,
-    source_field_codes: s.narrativeFields || [],
-    field_weights: buildFieldWeightMap(s.narrativeFields || [], s.contextRows || []),
-    ai_text: s.aiText,
-    human_text: s.humanText || "",
-    rating: s.rating || null,
-    rating_dimensions: s.ratings,
-    accepted: !!s.accepted,
-    final_text,
-    context_rows: s.contextRows,
-    prompt: `Write a concise ${s.cluster} assessment paragraph using the provided ODK context rows (survey, site, code, label, value).`,
-    completion: final_text,
-  };
-}
-
-function buildRecRow(s: Section) {
-  const finalRecs = s.acceptRecs && s.humanRecs && s.humanRecs.length ? s.humanRecs : s.aiRecs;
-  const questionnaire_id = getQuestionnaireId(s.contextRows);
-  return {
-    type: "recommendations",
-    section_id: s.id,
-    title: s.title,
-    cluster: s.cluster,
-    questionnaire_id,
-    source_field_codes: s.recFields || [],
-    field_weights: buildFieldWeightMap(s.recFields || [], s.contextRows || []),
-    ai_suggestions: s.aiRecs,
-    human_suggestions: s.humanRecs,
-    accepted: !!s.acceptRecs,
-    final_suggestions: finalRecs,
-    context_rows: s.contextRows,
-    prompt: `Propose 3–5 actionable programming recommendations for ${s.cluster} using the ODK context rows. Return a bullet list.`,
-    completion: (finalRecs || []).map((r) => `- ${r}`).join("\n"),
-  };
-}
-
-function buildJSONLLines(sections: Section[]) {
-  const lines: string[] = [];
-  sections.forEach((s) => {
-    lines.push(JSON.stringify(buildNarrativeRow(s)));
-    if (s.hasRecs) {
-      lines.push(JSON.stringify(buildRecRow(s)));
-    }
-  });
-  return lines;
-}
-
 // ---------------------------------------------
 // App
 // ---------------------------------------------
@@ -302,8 +176,17 @@ export default function DemoReviewerApp() {
     car: assessmentSections.car[0]?.id ?? "",
   });
 
-  // reviewer notes (justification) per assessment -> per section
-  const [ratingNotes, setRatingNotes] = useState<Record<AssessmentKey, Record<string, string>>>({
+  // justification/comment per section
+  const [justifications, setJustifications] = useState<Record<AssessmentKey, Record<string, string>>>({
+    ua: {},
+    jo: {},
+    car: {},
+  });
+
+  // approvals (thumbs up/down) per section for narrative & recs
+  const [approvals, setApprovals] = useState<
+    Record<AssessmentKey, Record<string, { narrative?: boolean | null; recs?: boolean | null }>>
+  >({
     ua: {},
     jo: {},
     car: {},
@@ -313,10 +196,8 @@ export default function DemoReviewerApp() {
   const sections = assessmentSections[assessment];
   const activeId = activeIdMap[assessment];
 
-  const [previewOpen, setPreviewOpen] = useState<boolean>(false);
   const [role, setRole] = useState<"reviewer" | "user">("user");
 
-  // switch assessments without losing edits/notes
   function switchAssessment(next: AssessmentKey) {
     setAssessment(next);
   }
@@ -330,10 +211,10 @@ export default function DemoReviewerApp() {
     return found || sections[0];
   }, [sections, activeId]);
 
-  // reviewer justification getter/setter for current assessment/section
-  const activeNote = (ratingNotes[assessment] && ratingNotes[assessment][activeId]) || "";
-  function setRatingNote(sectionId: string, text: string) {
-    setRatingNotes((prev) => ({
+  // justification getter/setter for current assessment/section
+  const activeJustification = (justifications[assessment] && justifications[assessment][activeId]) || "";
+  function setJustification(sectionId: string, text: string) {
+    setJustifications((prev) => ({
       ...prev,
       [assessment]: { ...(prev[assessment] || {}), [sectionId]: text },
     }));
@@ -344,22 +225,13 @@ export default function DemoReviewerApp() {
       sections.filter(
         (s) =>
           s.rating > 0 ||
-          (s.humanText && s.humanText.trim()) ||
-          s.accepted ||
-          (s.hasRecs && s.humanRecs && s.humanRecs.length) ||
-          (s.hasRecs && s.acceptRecs)
+          approvals[assessment]?.[s.id]?.narrative != null ||
+          approvals[assessment]?.[s.id]?.recs != null ||
+          (justifications[assessment]?.[s.id] || "").trim().length > 0
       ).length,
-    [sections]
+    [sections, approvals, justifications, assessment]
   );
   const reviewedPct = Math.round((reviewedCount / sections.length) * 100);
-
-  // patch a section for the current assessment and keep store in sync
-  function updateSection(id: string, patch: Partial<Section>) {
-    setAssessmentSections((prev) => {
-      const nextList = prev[assessment].map((s) => (s.id === id ? { ...s, ...patch } : s));
-      return { ...prev, [assessment]: nextList };
-    });
-  }
 
   // Set a rating dimension & compute overall as average (1 decimal)
   function setRatingDim(id: string, dim: keyof RatingsDims, value: number) {
@@ -375,59 +247,81 @@ export default function DemoReviewerApp() {
     });
   }
 
-  function exportJSONL() {
-    const lines = buildJSONLLines(sections); // export current assessment's sections
-    const blob = new Blob([lines.join("\n")], { type: "application/jsonl;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${ASSESSMENTS[assessment].label.replace(/\s+/g, "_").toLowerCase()}_dataset.jsonl`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // set approvals
+  function setApproval(sectionId: string, key: "narrative" | "recs", value: boolean | null) {
+    setApprovals((prev) => ({
+      ...prev,
+      [assessment]: { ...(prev[assessment] || {}), [sectionId]: { ...(prev[assessment]?.[sectionId] || {}), [key]: value } },
+    }));
   }
 
-  // ---------- Simple Self-Tests (runtime) ----------
-  function runSelfTests() {
-    try {
-      const lines = buildJSONLLines(sections);
-      const expected = sections.length + sections.filter((s) => s.hasRecs).length;
-      if (lines.length !== expected) throw new Error(`Expected ${expected} JSONL rows in total.`);
-
-      const parsed: unknown[] = lines.map((l, i) => {
-        try {
-          return JSON.parse(l) as unknown;
-        } catch {
-          throw new Error(`Line ${i + 1} is not valid JSON.`);
-        }
+  // ---------- Word export (includes programming suggestions) ----------
+  function exportWord() {
+    // Ratings table for each section
+    const ratingsTable = (dims: RatingsDims) =>
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: Object.entries(dims).map(
+          ([k, v]) =>
+            new TableRow({
+              children: [
+                new TableCell({ children: [new Paragraph({ text: nice(k) })] }),
+                new TableCell({ children: [new Paragraph({ text: `${v}` })] }),
+              ],
+            })
+        ),
       });
 
-      parsed.forEach((rowUnknown) => {
-        const row = rowUnknown as Record<string, unknown>;
-        if (typeof row.prompt !== "string" || !row.prompt.length) throw new Error("Missing prompt string.");
-        if (!row.questionnaire_id) throw new Error("Missing questionnaire_id.");
-        if (!row.field_weights || typeof row.field_weights !== "object") throw new Error("Missing field_weights map.");
-        const fieldWeights = row.field_weights as Record<string, number>;
-        const sum = Object.values(fieldWeights)
-          .map((n) => Number(n))
-          .reduce((a, b) => a + b, 0);
-        const sourceCodes = (row.source_field_codes ?? []) as unknown[];
-        if (sourceCodes.length && !(sum > 0.95 && sum <= 1.0001)) {
-          throw new Error("Field weights should sum to ~1 across referenced codes.");
-        }
-      });
+    const blocks: Array<Paragraph | Table> = [
+      new Paragraph({ text: `${ASSESSMENTS[assessment].label} — Review`, heading: HeadingLevel.HEADING_1 }),
+      new Paragraph({ text: new Date().toLocaleString() }),
+      new Paragraph({ text: "" }),
+    ];
 
-      alert("Self-tests passed ✅");
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      alert(`Self-tests failed: ${message}`);
-    }
+    sections.forEach((s) => {
+      blocks.push(
+        new Paragraph({ text: s.title, heading: HeadingLevel.HEADING_1 }),
+
+        new Paragraph({ text: "Narrative", heading: HeadingLevel.HEADING_2 }),
+        new Paragraph({ text: s.aiText || "—" }),
+
+        new Paragraph({ text: "Programming Suggestions", heading: HeadingLevel.HEADING_2 }),
+        ...(s.aiRecs?.length ? s.aiRecs.map((r) => new Paragraph({ text: `• ${r}` })) : [new Paragraph({ text: "—" })]),
+
+        new Paragraph({ text: "Reviewer Scores", heading: HeadingLevel.HEADING_2 }),
+      );
+
+      blocks.push(ratingsTable(s.ratings));
+
+      // Include decision and justification if present
+      const a = approvals[assessment]?.[s.id] || {};
+      const decisionParts: string[] = [];
+      if (a.narrative != null) decisionParts.push(`Narrative: ${a.narrative ? "Approved" : "Rejected"}`);
+      if (s.hasRecs && a.recs != null) decisionParts.push(`Suggestions: ${a.recs ? "Approved" : "Rejected"}`);
+      if (decisionParts.length) {
+        blocks.push(new Paragraph({ text: "Review Decision", heading: HeadingLevel.HEADING_2 }));
+        blocks.push(new Paragraph({ text: decisionParts.join(" · ") }));
+      }
+
+      const j = justifications[assessment]?.[s.id];
+      if (j && j.trim()) {
+        blocks.push(new Paragraph({ text: "Justification / Comment", heading: HeadingLevel.HEADING_2 }));
+        blocks.push(new Paragraph({ text: j.trim() }));
+      }
+
+      blocks.push(new Paragraph({ text: "" }));
+    });
+
+    const doc = new Document({ sections: [{ children: blocks }] });
+    Packer.toBlob(doc).then((blob) =>
+      saveAs(blob, `${ASSESSMENTS[assessment].label}_Review.docx`)
+    );
   }
 
-  const questionnaireId = useMemo(() => getQuestionnaireId(active.contextRows), [active]);
-  const finalNarrative =
-    active.accepted && active.humanText.trim() ? active.humanText : active.aiText;
-  const finalRecs =
-    active.hasRecs && active.acceptRecs && active.humanRecs.length ? active.humanRecs : active.aiRecs;
+  // small label helper
+  function nice(key: string) {
+    return key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).trim();
+  }
 
   const assessmentLabel = ASSESSMENTS[assessment].label;
 
@@ -442,7 +336,7 @@ export default function DemoReviewerApp() {
             </div>
             <div>
               <div className="text-lg font-semibold">Human-in-the-Loop Report Reviewer</div>
-              <div className="text-xs text-muted-foreground">Demo — ODK → AI draft → SME review → export for fine-tuning</div>
+              <div className="text-xs text-muted-foreground">ODK → AI draft → SME review → export</div>
             </div>
           </div>
 
@@ -477,20 +371,10 @@ export default function DemoReviewerApp() {
               </Button>
             </div>
 
-            {/* Tools only for reviewers */}
-            {role === "reviewer" && (
-              <>
-                <Button variant="secondary" onClick={() => setPreviewOpen(true)}>
-                  <FileJson className="mr-2 h-4 w-4" /> Preview JSONL
-                </Button>
-                <Button onClick={exportJSONL}>
-                  <Download className="mr-2 h-4 w-4" /> Export JSONL
-                </Button>
-                <Button variant="outline" onClick={runSelfTests} title="Run basic runtime tests">
-                  <TestTube2 className="mr-2 h-4 w-4" /> Self-tests
-                </Button>
-              </>
-            )}
+            {/* Word export (visible to both roles) */}
+            <Button onClick={exportWord}>
+              <Download className="mr-2 h-4 w-4" /> Export Word
+            </Button>
           </div>
         </div>
       </header>
@@ -503,7 +387,12 @@ export default function DemoReviewerApp() {
               <CardTitle className="text-base">Report Sections</CardTitle>
             </CardHeader>
             <CardContent>
-              <SectionSidebar sections={sections} activeId={activeId} onSelect={setActiveIdForCurrent} />
+              <SectionSidebar
+                sections={sections}
+                activeId={activeId}
+                onSelect={setActiveIdForCurrent}
+                approvals={approvals[assessment] || {}}
+              />
             </CardContent>
           </Card>
         </aside>
@@ -517,7 +406,6 @@ export default function DemoReviewerApp() {
                 <CardTitle>{active.title}</CardTitle>
               </div>
               <div className="flex items-center gap-3">
-                <Badge variant="secondary">Questionnaire: {questionnaireId || "—"}</Badge>
                 <Separator orientation="vertical" className="h-6" />
                 <div className="flex items-center gap-2">
                   <Label className="text-xs text-muted-foreground">Overall (avg)</Label>
@@ -528,32 +416,33 @@ export default function DemoReviewerApp() {
             </CardHeader>
 
             <CardContent className="space-y-4">
-              {/* Reviewer scoring controls */}
+              {/* Reviewer scoring controls (3×2 grid) + justification ONLY for reviewer */}
               {role === "reviewer" && (
-                <div className="rounded-lg border p-3 space-y-3">
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground">Reviewer Scoring</div>
+                <div className="rounded-lg border p-3 space-y-4">
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                    Reviewer Scoring
+                  </div>
 
-                  <div className="flex flex-wrap items-center gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {RATING_DIMENSIONS.map(({ key, label }) => (
-                      <RatingRow
-                        key={key}
-                        label={label}
-                        value={active.ratings[key] as number}
-                        onChange={(v) => setRatingDim(active.id, key, v)}
-                      />
+                      <div key={key} className="flex items-center justify-between gap-2">
+                        <Label className="text-xs text-muted-foreground">{label}</Label>
+                        <StarRating
+                          value={active.ratings[key] as number}
+                          onChange={(v) => setRatingDim(active.id, key, v)}
+                        />
+                      </div>
                     ))}
                   </div>
 
-                  {/* rating justification field (persists per assessment+section) */}
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Justification (optional)</Label>
                     <Textarea
-                      value={activeNote}
-                      onChange={(e) => setRatingNote(active.id, e.target.value)}
+                      value={activeJustification}
+                      onChange={(e) => setJustification(active.id, e.target.value)}
                       placeholder="Briefly explain the rationale behind your score (e.g., evidence gaps, data quality, risk tradeoffs)…"
                       className="min-h-[80px]"
                     />
-                    <div className="text-[11px] text-muted-foreground">Saved per section and retained when switching assessments.</div>
                   </div>
                 </div>
               )}
@@ -579,116 +468,16 @@ export default function DemoReviewerApp() {
                 </div>
               )}
 
-              {/* Narrative Editor */}
-              {role === "reviewer" ? (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="col-span-1">
-                    <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">AI Draft (Narrative)</div>
-                    <Textarea value={active.aiText} readOnly className="min-h-[220px]" />
-                    <div className="mt-2 space-y-1">
-                      <div className="text-xs text-muted-foreground">Source fields referenced:</div>
-                      <CodeBadges codes={active.narrativeFields} />
-                    </div>
-                  </div>
-                  <div className="col-span-1">
-                    <div className="mb-2 flex items-center justify-between">
-                      <div className="text-xs uppercase tracking-wider text-muted-foreground">Your Narrative Revision</div>
-                      <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => updateSection(active.id, { humanText: active.aiText })}>
-                          <Edit3 className="mr-2 h-4 w-4" /> Start from AI text
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => updateSection(active.id, { humanText: "" })}>
-                          <RefreshCw className="mr-2 h-4 w-4" /> Clear
-                        </Button>
-                      </div>
-                    </div>
-                    <Textarea
-                      placeholder="Edit or replace the AI narrative with your expert analysis..."
-                      value={active.humanText}
-                      onChange={(e) => updateSection(active.id, { humanText: e.target.value })}
-                      className="min-h-[220px]"
-                    />
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      Final narrative used for export:{" "}
-                      <span className="font-medium">{active.accepted && active.humanText.trim() ? "Your revision" : "AI draft"}</span>
-                    </div>
-                    <div className="mt-3 flex items-center gap-2">
-                      <Checkbox id="acceptNarr" checked={active.accepted} onCheckedChange={(v) => updateSection(active.id, { accepted: !!v })} />
-                      <Label htmlFor="acceptNarr" className="text-sm">Adopt my narrative as final</Label>
-                    </div>
-                  </div>
+              {/* Final Narrative (read-only) */}
+              <div className="grid grid-cols-1 gap-4">
+                <div className="col-span-1">
+                  <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">Narrative</div>
+                  <Textarea value={active.aiText} readOnly className="min-h-[220px]" />
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4">
-                  <div className="col-span-1">
-                    <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">Final Narrative</div>
-                    <Textarea value={finalNarrative} readOnly className="min-h-[220px]" />
-                    <div className="mt-2 space-y-1">
-                      <div className="text-xs text-muted-foreground">Source fields referenced:</div>
-                      <CodeBadges codes={active.narrativeFields} />
-                    </div>
-                  </div>
-                </div>
-              )}
+              </div>
 
-              {/* Programming Suggestions Editor */}
-              {active.hasRecs && role === "reviewer" && (
-                <div className="grid grid-cols-1 gap-4">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        <ListChecks className="h-4 w-4" /> Programming Suggestions (Actions)
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div>
-                          <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">AI Suggestions</div>
-                          <ul className="space-y-2">
-                            {active.aiRecs.map((r, i) => (
-                              <li key={i} className="rounded-md border p-2 text-sm">
-                                {r}
-                              </li>
-                            ))}
-                          </ul>
-                          <div className="mt-2 space-y-1">
-                            <div className="text-xs text-muted-foreground">Source fields referenced:</div>
-                            <CodeBadges codes={active.recFields} />
-                          </div>
-                        </div>
-                        <div>
-                          <div className="mb-2 flex items-center justify-between">
-                            <div className="text-xs uppercase tracking-wider text-muted-foreground">Your Suggestions</div>
-                            <div className="flex items-center gap-2">
-                              <Button variant="ghost" size="sm" onClick={() => updateSection(active.id, { humanRecs: active.aiRecs })}>
-                                <Edit3 className="mr-2 h-4 w-4" /> Start from AI list
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => updateSection(active.id, { humanRecs: [] })}>
-                                <RefreshCw className="mr-2 h-4 w-4" /> Clear
-                              </Button>
-                            </div>
-                          </div>
-                          <SuggestionListEditor
-                            items={active.humanRecs}
-                            onChange={(list) => updateSection(active.id, { humanRecs: list })}
-                          />
-                          <div className="mt-2 text-xs text-muted-foreground">
-                            Final list used for export: <span className="font-medium">{active.acceptRecs && active.humanRecs.length ? "Your suggestions" : "AI suggestions"}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </CardContent>
-                    <CardFooter>
-                      <div className="flex items-center gap-2">
-                        <Checkbox id="acceptRecs" checked={active.acceptRecs} onCheckedChange={(v) => updateSection(active.id, { acceptRecs: !!v })} />
-                        <Label htmlFor="acceptRecs" className="text-sm">Adopt my suggestions as final</Label>
-                      </div>
-                    </CardFooter>
-                  </Card>
-                </div>
-              )}
-
-              {active.hasRecs && role === "user" && (
+              {/* Programming Suggestions (read-only list) */}
+              {active.hasRecs && (
                 <div className="grid grid-cols-1 gap-4">
                   <Card>
                     <CardHeader>
@@ -697,9 +486,9 @@ export default function DemoReviewerApp() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      {(finalRecs || []).length ? (
+                      {(active.aiRecs || []).length ? (
                         <ul className="list-disc pl-5 space-y-2 text-sm">
-                          {(finalRecs || []).map((r, i) => (
+                          {(active.aiRecs || []).map((r, i) => (
                             <li key={i}>{r}</li>
                           ))}
                         </ul>
@@ -710,13 +499,86 @@ export default function DemoReviewerApp() {
                   </Card>
                 </div>
               )}
+
+              {/* Approvals + Comment — ONLY for reviewer */}
+              {role === "reviewer" && (
+                <div className="rounded-lg border p-3 space-y-3">
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground">Review Decision</div>
+
+                  <div className="flex flex-wrap gap-6">
+                    <div className="flex items-center gap-2">
+                      <Label className="text-xs text-muted-foreground w-24">Narrative</Label>
+                      <Button
+                        size="sm"
+                        variant={(approvals[assessment]?.[active.id]?.narrative ?? null) === true ? "default" : "ghost"}
+                        onClick={() => setApproval(active.id, "narrative", true)}
+                      >
+                        <ThumbsUp className="h-4 w-4 mr-1" /> Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={(approvals[assessment]?.[active.id]?.narrative ?? null) === false ? "default" : "ghost"}
+                        onClick={() => setApproval(active.id, "narrative", false)}
+                      >
+                        <ThumbsDown className="h-4 w-4 mr-1" /> Reject
+                      </Button>
+                    </div>
+
+                    {active.hasRecs && (
+                      <div className="flex items-center gap-2">
+                        <Label className="text-xs text-muted-foreground w-24">Suggestions</Label>
+                        <Button
+                          size="sm"
+                          variant={(approvals[assessment]?.[active.id]?.recs ?? null) === true ? "default" : "ghost"}
+                          onClick={() => setApproval(active.id, "recs", true)}
+                        >
+                          <ThumbsUp className="h-4 w-4 mr-1" /> Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={(approvals[assessment]?.[active.id]?.recs ?? null) === false ? "default" : "ghost"}
+                          onClick={() => setApproval(active.id, "recs", false)}
+                        >
+                          <ThumbsDown className="h-4 w-4 mr-1" /> Reject
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Justification / Comment</Label>
+                    <Textarea
+                      value={activeJustification}
+                      onChange={(e) => setJustification(active.id, e.target.value)}
+                      placeholder="Add any short justification, caveats, data quality notes..."
+                      className="min-h-[80px]"
+                    />
+                  </div>
+                </div>
+              )}
             </CardContent>
 
             <CardFooter className="flex items-center justify-between">
               <div className="text-xs text-muted-foreground">
-                Section status — Narrative: <span className="font-medium">{active.accepted && active.humanText.trim() ? "Edited" : "AI"}</span>
+                Narrative:{" "}
+                <span className="font-medium">
+                  {approvals[assessment]?.[active.id]?.narrative == null
+                    ? "Unreviewed"
+                    : approvals[assessment]?.[active.id]?.narrative
+                    ? "Approved"
+                    : "Rejected"}
+                </span>
                 {active.hasRecs && (
-                  <> · Suggestions: <span className="font-medium">{active.acceptRecs && active.humanRecs.length ? "Edited" : "AI"}</span></>
+                  <>
+                    {" "}· Suggestions:{" "}
+                    <span className="font-medium">
+                      {approvals[assessment]?.[active.id]?.recs == null
+                        ? "Unreviewed"
+                        : approvals[assessment]?.[active.id]?.recs
+                        ? "Approved"
+                        : "Rejected"}
+                    </span>
+                  </>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -728,126 +590,65 @@ export default function DemoReviewerApp() {
           </Card>
         </section>
       </main>
-
-      {/* JSONL Preview Dialog */}
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>JSONL Preview</DialogTitle>
-          </DialogHeader>
-          <div className="rounded-xl bg-muted p-3 text-xs overflow-auto max-h-[50vh] whitespace-pre-wrap">
-            {buildJSONLLines(sections).join("\n")}
-          </div>
-          <DialogFooter>
-            <Button onClick={exportJSONL}>
-              <Download className="mr-2 h-4 w-4" /> Download JSONL
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
 
 // ---------------------------------------------
-// Sidebar + Editor helpers
+// Sidebar helper
 // ---------------------------------------------
-function SuggestionListEditor({
-  items,
-  onChange,
-}: {
-  items: string[];
-  onChange: (items: string[]) => void;
-}) {
-  const [draft, setDraft] = useState("");
-  function updateItem(i: number, val: string) {
-    const next = [...items];
-    next[i] = val;
-    onChange(next);
-  }
-  function removeItem(i: number) {
-    const next = items.filter((_, idx) => idx !== i);
-    onChange(next);
-  }
-  function addItem() {
-    if (!draft.trim()) return;
-    onChange([...(items || []), draft.trim()]);
-    setDraft("");
-  }
-  return (
-    <div className="space-y-2">
-      {items && items.length > 0 ? (
-        <div className="space-y-2">
-          {items.map((it, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <Input value={it} onChange={(e) => updateItem(idx, e.target.value)} className="flex-1" />
-              <Button size="icon" variant="ghost" onClick={() => removeItem(idx)} title="Remove">
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="text-sm text-muted-foreground">No suggestions yet.</div>
-      )}
-      <div className="flex items-center gap-2">
-        <Input placeholder="Add a suggestion…" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <Button onClick={addItem}>Add</Button>
-      </div>
-    </div>
-  );
-}
-
 function SectionSidebar({
   sections,
   activeId,
   onSelect,
+  approvals,
 }: {
   sections: Section[];
   activeId: string;
   onSelect: (id: string) => void;
+  approvals: Record<string, { narrative?: boolean | null; recs?: boolean | null }>;
 }) {
   return (
     <div className="space-y-2">
-      {sections.map((s) => (
-        <button
-          key={s.id}
-          onClick={() => onSelect(s.id)}
-          className={`w-full text-left rounded-xl border p-3 hover:bg-accent ${activeId === s.id ? "bg-accent" : "bg-background"}`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="font-semibold">{s.title}</div>
-            <Badge variant="secondary">{s.cluster}</Badge>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-            <div className="flex items-center gap-1">
-              <Star className={s.rating > 0 ? "fill-current text-yellow-500" : "text-muted-foreground"} />
-              <span>{s.rating || "—"}</span>
+      {sections.map((s) => {
+        const a = approvals[s.id] || {};
+        const allApproved =
+          (a.narrative === true || a.narrative === null || a.narrative === undefined) &&
+          (!s.hasRecs || a.recs === true || a.recs === null || a.recs === undefined);
+
+        return (
+          <button
+            key={s.id}
+            onClick={() => onSelect(s.id)}
+            className={`w-full text-left rounded-xl border p-3 hover:bg-accent ${
+              activeId === s.id ? "bg-accent" : "bg-background"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="font-semibold">{s.title}</div>
+              <Badge variant="secondary">{s.cluster}</Badge>
             </div>
-            <div className="flex items-center gap-2">
-              {s.accepted ? (
-                <span className="inline-flex items-center gap-1 text-green-600">
-                  <CheckCircle2 className="h-4 w-4" />
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1">
-                  <Edit3 className="h-4 w-4" />
-                </span>
-              )}
-              {s.hasRecs &&
-                (s.acceptRecs ? (
+            <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center gap-1">
+                <Star className={s.rating > 0 ? "fill-current text-yellow-500" : "text-muted-foreground"} />
+                <span>{s.rating || "—"}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {allApproved ? (
                   <span className="inline-flex items-center gap-1 text-green-600">
                     <CheckCircle2 className="h-4 w-4" />
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1">
-                    <ListChecks className="h-4 w-4" />
+                    <ThumbsUp className="h-4 w-4 opacity-40" />
+                    <ThumbsDown className="h-4 w-4 opacity-40" />
                   </span>
-                ))}
+                )}
+              </div>
             </div>
-          </div>
-        </button>
-      ))}
+          </button>
+        );
+      })}
     </div>
   );
 }
